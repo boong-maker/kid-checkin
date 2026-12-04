@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>เช็คเวลามา-กลับ ศพด.</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Mitr:wght@500&display=swap" rel="stylesheet">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  /* ===================== ตั้งค่า (ไม่มีรหัสลับในไฟล์นี้) ===================== */
+  // ระบบตรวจสิทธิ์จากบัญชีไลน์ของครูที่อยู่ในแท็บ "ครู" ของ Google Sheet
+  const CONFIG = {
+    LIFF_ID: '2012997509-CD836LyJ',
+    API_URL: 'https://script.google.com/macros/s/AKfycbxeEu9viv_-emICJPh2j9CFZ6U5GbP8hyPRpXLW9ZIbkxSWENFTkBRCcq9IGJ9BnHLD1Q/exec'
+  };
+  /* ================================================================= */
+</script>
+<style>
+  :root { --in:#16a34a; --out:#2563eb; --warn:#d97706; --bad:#dc2626; --ink:#1f2937; --mute:#6b7280;
+          --bg:#fffbeb; --card:#fff; --line:#e5e7eb; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:'Sarabun',sans-serif; background:var(--bg); color:var(--ink); font-size:16px; }
+  header { background:#f59e0b; color:#fff; padding:14px 16px 12px; }
+  header h1 { font-family:'Mitr',sans-serif; font-size:19px; margin:0; font-weight:500; }
+  header .sub { font-size:13px; opacity:.92; margin-top:2px; }
+  .chip { display:inline-block; font-size:12.5px; padding:3px 10px; border-radius:99px; margin-top:8px;
+          background:rgba(255,255,255,.22); }
+  main { padding:14px; max-width:560px; margin:0 auto; }
+  .panel { background:var(--card); border-radius:16px; padding:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); margin-bottom:14px; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); background:#f3f4f6; border-radius:12px; padding:4px; gap:4px; }
+  .seg button { font:inherit; font-weight:600; border:0; background:transparent; padding:9px 4px; border-radius:9px; color:var(--mute); }
+  .seg button.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.1); }
+  .seg button.on[data-m=IN] { color:var(--in); } .seg button.on[data-m=OUT] { color:var(--out); }
+  .row { display:flex; gap:10px; align-items:center; margin-top:12px; }
+  select, input[type=text] { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; flex:1; min-width:0; }
+  label.small { font-size:14px; color:var(--mute); white-space:nowrap; }
+  .big { width:100%; font:inherit; font-family:'Mitr',sans-serif; font-size:22px; color:#fff; background:#111827;
+         border:0; border-radius:16px; padding:20px; margin-top:14px; }
+  .big:active { transform:scale(.98); }
+  .btn { font:inherit; font-weight:600; border:1px solid var(--line); background:#fff; border-radius:10px; padding:9px 14px; }
+  .btn.primary { background:#06c755; color:#fff; border-color:#06c755; }
+  #reader { width:100%; border-radius:12px; overflow:hidden; margin-top:12px; display:none; }
+  #result { display:none; }
+  .res { border-radius:16px; padding:16px; color:#fff; }
+  .res.IN { background:var(--in); } .res.OUT { background:var(--out); }
+  .res.dup { background:var(--warn); } .res.err { background:var(--bad); }
+  .res .name { font-family:'Mitr',sans-serif; font-size:26px; line-height:1.2; }
+  .res .meta { font-size:15px; opacity:.95; margin-top:4px; }
+  .res .send { font-size:14px; margin-top:10px; background:rgba(255,255,255,.2); border-radius:10px; padding:7px 10px; }
+  .res .acts { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .res .acts .btn { background:rgba(255,255,255,.95); border:0; color:var(--ink); }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .stat { border-radius:12px; padding:10px; text-align:center; border:2px solid transparent; background:#f9fafb; }
+  .stat b { display:block; font-size:24px; font-family:'Mitr',sans-serif; font-weight:500; }
+  .stat span { font-size:13px; color:var(--mute); }
+  .stat.on { border-color:#f59e0b; }
+  .list { margin-top:10px; }
+  .kid { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid #f3f4f6; }
+  .dot { width:10px; height:10px; border-radius:50%; flex:none; background:#d1d5db; }
+  .dot.IN { background:var(--in); } .dot.OUT { background:var(--out); }
+  .kid .n { flex:1; } .kid .n small { color:var(--mute); }
+  .kid .t { font-size:13.5px; color:var(--mute); text-align:right; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; z-index:9; }
+  .sheet { background:#fff; width:100%; border-radius:18px 18px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet h3 { margin:0 0 12px; font-family:'Mitr',sans-serif; font-weight:500; }
+  .sheet .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .sheet .grid .btn { padding:14px; }
+  .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#111827; color:#fff;
+           padding:10px 16px; border-radius:99px; font-size:14px; display:none; z-index:10; }
+  .muted { color:var(--mute); font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="center">เช็คเวลามา-กลับ</h1>
+  <div class="sub" id="today">กำลังโหลด…</div>
+  <span class="chip" id="sendChip">กำลังเชื่อมต่อไลน์…</span>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="seg" id="modeSeg">
+      <button data-m="AUTO" class="on">อัตโนมัติ</button>
+      <button data-m="IN">มาถึง</button>
+      <button data-m="OUT">กลับบ้าน</button>
+    </div>
+    <div class="row">
+      <label class="small" for="pickup">ผู้มารับ</label>
+      <select id="pickup">
+        <option value="">ไม่ระบุ</option>
+        <option>คุณพ่อ</option><option>คุณแม่</option>
+        <option>คุณปู่/คุณย่า</option><option>คุณตา/คุณยาย</option>
+        <option>ญาติ</option><option>รถรับส่ง</option><option>อื่น ๆ</option>
+      </select>
+    </div>
+    <div class="row">
+      <label class="small"><input type="checkbox" id="cont" checked> สแกนต่อเนื่อง</label>
+      <span class="muted" style="flex:1;text-align:right">สแกนซ้ำภายใน 3 นาทีจะไม่ส่งซ้ำ</span>
+    </div>
+    <button class="big" id="scanBtn">📷 สแกน QR</button>
+    <div id="reader"></div>
+    <div class="row">
+      <input type="text" id="manual" placeholder="หรือพิมพ์รหัส เช่น S001">
+      <button class="btn" id="manualBtn">บันทึก</button>
+    </div>
+  </section>
+
+  <section class="panel" id="result"></section>
+
+  <section class="panel">
+    <div class="stats" id="stats">
+      <div class="stat" data-f="NONE"><b id="sA">–</b><span>ยังไม่มา</span></div>
+      <div class="stat" data-f="IN"><b id="sP" style="color:var(--in)">–</b><span>อยู่ที่ศูนย์</span></div>
+      <div class="stat" data-f="OUT"><b id="sL" style="color:var(--out)">–</b><span>กลับแล้ว</span></div>
+    </div>
+    <div class="list" id="list"></div>
+    <p class="muted">แตะชื่อเด็กเพื่อบันทึกเอง (กรณีลืมบัตร)</p>
+  </section>
+</main>
+
+<div class="modal" id="modal"><div class="sheet">
+  <h3 id="mTitle"></h3>
+  <div class="grid">
+    <button class="btn" style="color:var(--in)" id="mIn">🟢 มาถึง</button>
+    <button class="btn" style="color:var(--out)" id="mOut">🏠 กลับบ้าน</button>
+  </div>
+  <button class="btn" style="width:100%;margin-top:10px" id="mClose">ปิด</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { mode:'AUTO', inClient:false, canSend:false, canScanV2:false, scanner:'', filter:'', data:null, h5:null, busy:false };
+
+/* ---------- เริ่มต้น ---------- */
+async function init() {
+  try {
+    if (window.liff) {
+      await liff.init({ liffId: CONFIG.LIFF_ID });
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      state.inClient = liff.isInClient();
+      const ctx = liff.getContext();
+      state.canSend = state.inClient && ctx && ['group', 'room', 'utou'].includes(ctx.type);
+      state.canScanV2 = state.inClient && liff.isApiAvailable('scanCodeV2');
+      if (liff.isLoggedIn()) {
+        try { state.scanner = (await liff.getProfile()).displayName; } catch (e) {}
+      }
+    }
+  } catch (e) { console.warn('LIFF init error', e); }
+
+  $('#sendChip').textContent = state.canSend
+    ? '📨 ส่งแจ้งเตือนเข้ากลุ่มไลน์อัตโนมัติ' + (state.scanner ? ' · ' + state.scanner : '')
+    : '⚠️ ไม่ได้เปิดจากกลุ่มไลน์: บันทึกได้ แต่ต้องกดแชร์เข้าไลน์เอง';
+  loadToday();
+}
+
+/* ---------- เรียก API ---------- */
+async function api(payload) {
+  const token = window.liff && liff.isLoggedIn() ? liff.getAccessToken() : '';
+  const r = await fetch(CONFIG.API_URL, { method:'POST', body: JSON.stringify({ token, ...payload }) });
+  return r.json();
+}
+async function loadToday() {
+  try {
+    const d = await api({ action:'today' });
+    if (!d.ok) {
+      $('#today').textContent = d.error || 'เชื่อมต่อระบบไม่ได้';
+      if (d.notTeacher) showResult(`<div class="res err"><div class="meta">🔒 ${esc(d.error)}</div></div>`);
+      return;
+    }
+    state.data = d;
+    $('#center').textContent = d.center;
+    $('#today').textContent = 'วันที่ ' + d.date + ' · เด็กทั้งหมด ' + d.total + ' คน';
+    $('#sA').textContent = d.absent; $('#sP').textContent = d.present; $('#sL').textContent = d.left;
+    renderList();
+  } catch (e) {
+    $('#today').textContent = 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง';
+  }
+}
+function renderList() {
+  const d = state.data; if (!d) return;
+  document.querySelectorAll('.stat').forEach(s => s.classList.toggle('on', s.dataset.f === state.filter));
+  const kids = d.kids.filter(k => !state.filter || k.status === state.filter);
+  $('#list').innerHTML = kids.map(k => `
+    <div class="kid" data-id="${esc(k.id)}" data-nick="${esc(k.nick)}">
+      <span class="dot ${k.status}"></span>
+      <span class="n">น้อง${esc(k.nick)} <small>· ${esc(k.room)}</small></span>
+      <span class="t">${k.inTime ? 'มา ' + k.inTime : 'ยังไม่มา'}${k.outTime ? '<br>กลับ ' + k.outTime + (k.pickup ? ' (' + esc(k.pickup) + ')' : '') : ''}</span>
+    </div>`).join('') || '<p class="muted">ไม่มีรายชื่อ</p>';
+}
+
+/* ---------- สแกน ---------- */
+async function startScan() {
+  if (state.busy) return;
+  if (state.canScanV2) {
+    try {
+      const r = await liff.scanCodeV2();
+      if (r && r.value) await handle(r.value);
+    } catch (e) { toast('เปิดกล้องไม่ได้: ' + (e.message || e)); }
+    return;
+  }
+  // นอกแอปไลน์: ใช้กล้องผ่านเบราว์เซอร์
+  const el = $('#reader');
+  if (state.h5) { await stopH5(); return; }
+  el.style.display = 'block';
+  $('#scanBtn').textContent = '⏹ หยุดกล้อง';
+  state.h5 = new Html5Qrcode('reader');
+  try {
+    await state.h5.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, async text => {
+      if (state.busy) return;
+      state.h5.pause(true);
+      await handle(text);
+      if ($('#cont').checked && state.h5) setTimeout(() => state.h5 && state.h5.resume(), 1800);
+      else stopH5();
+    });
+  } catch (e) { toast('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง'); stopH5(); }
+}
+async function stopH5() {
+  try { await state.h5.stop(); } catch (e) {}
+  state.h5 = null; $('#reader').style.display = 'none'; $('#scanBtn').textContent = '📷 สแกน QR';
+}
+
+/* ---------- บันทึก + ส่งไลน์ ---------- */
+async function handle(code, opts = {}) {
+  state.busy = true;
+  showResult('<div class="res dup"><div class="meta">กำลังบันทึก…</div></div>');
+  try {
+    const res = await api({ action:'scan', code, mode: opts.mode || state.mode, force: !!opts.force,
+                            pickup: $('#pickup').value, scanner: state.scanner });
+    if (res.needConfirm) {
+      beep(false);
+      showResult(`<div class="res err"><div class="name">น้อง${esc(res.kid.nick)}</div>
+        <div class="meta">${esc(res.error)}</div>
+        <div class="acts"><button class="btn" onclick="handle('${esc(res.kid.id)}',{mode:'IN',force:true})">บันทึกว่ามาถึงอีกครั้ง</button>
+        <button class="btn" onclick="handle('${esc(res.kid.id)}',{mode:'OUT',force:true})">บันทึกกลับบ้านซ้ำ</button></div></div>`);
+      return;
+    }
+    if (!res.ok) { beep(false); showResult(`<div class="res err"><div class="meta">❌ ${esc(res.error)}</div></div>`); return; }
+    if (res.duplicate) {
+      beep(false);
+      showResult(`<div class="res dup"><div class="name">น้อง${esc(res.kid.nick)}</div><div class="meta">${esc(res.note)}</div></div>`);
+      return;
+    }
+
+    beep(true);
+    const label = res.type === 'IN' ? '🟢 มาถึง' : '🏠 กลับบ้าน';
+    showResult(`<div class="res ${res.type}"><div class="name">น้อง${esc(res.kid.nick)}</div>
+      <div class="meta">${label} · ${res.time} น. · ${esc(res.kid.room)}</div>
+      <div class="send" id="sendState">กำลังส่งเข้ากลุ่มไลน์…</div>
+      <div class="acts"><button class="btn" onclick="undo('${esc(res.kid.id)}')">↩︎ ยกเลิกรายการนี้</button></div></div>`);
+    if (res.type === 'OUT') $('#pickup').value = '';
+    state.lastMessage = res.message;
+    await sendLine(res.message);
+    loadToday();
+    if (state.canScanV2 && $('#cont').checked) setTimeout(() => { state.busy = false; startScan(); }, 1200);
+  } catch (e) {
+    beep(false);
+    showResult(`<div class="res err"><div class="meta">❌ เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง</div></div>`);
+  } finally {
+    state.busy = false;
+  }
+}
+
+async function sendLine(text) {
+  const box = $('#sendState');
+  if (state.canSend) {
+    try {
+      await liff.sendMessages([{ type:'text', text }]);
+      box.textContent = '✓ ส่งแจ้งเตือนเข้ากลุ่มแล้ว';
+      return;
+    } catch (e) { console.warn(e); }
+  }
+  box.innerHTML = 'ยังไม่ได้ส่งเข้าไลน์ <button class="btn primary" style="margin-left:6px;padding:5px 10px" onclick="shareLine()">ส่งเข้าไลน์</button>';
+}
+function shareLine() {
+  location.href = 'https://line.me/R/share?text=' + encodeURIComponent(state.lastMessage || '');
+}
+async function undo(id) {
+  const r = await api({ action:'undo', code:id });
+  if (r.ok) {
+    toast('ยกเลิกแล้ว (' + r.removed.status + ' ' + r.removed.time + ')');
+    if (state.canSend) { try { await liff.sendMessages([{ type:'text', text:'↩︎ ขออภัย รายการล่าสุดบันทึกผิด ครูได้ยกเลิกแล้วค่ะ/ครับ' }]); } catch (e) {} }
+    $('#result').style.display = 'none';
+    loadToday();
+  } else toast(r.error);
+}
+
+/* ---------- UI เล็ก ๆ ---------- */
+function showResult(html) { const el = $('#result'); el.innerHTML = html; el.style.display = 'block'; }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2600); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+function beep(ok) {
+  try {
+    navigator.vibrate && navigator.vibrate(ok ? 80 : [60, 60, 60]);
+    const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = ok ? 880 : 300; g.gain.value = .08; o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + (ok ? .12 : .3));
+  } catch (e) {}
+}
+
+$('#modeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.mode = b.dataset.m;
+  document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b));
+});
+$('#scanBtn').addEventListener('click', startScan);
+$('#manualBtn').addEventListener('click', () => { const v = $('#manual').value.trim(); if (v) { handle(v); $('#manual').value = ''; } });
+$('#manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('#manualBtn').click(); });
+$('#stats').addEventListener('click', e => {
+  const s = e.target.closest('.stat'); if (!s) return;
+  state.filter = state.filter === s.dataset.f ? '' : s.dataset.f; renderList();
+});
+$('#list').addEventListener('click', e => {
+  const k = e.target.closest('.kid'); if (!k) return;
+  $('#mTitle').textContent = 'บันทึกเวลา น้อง' + k.dataset.nick;
+  $('#modal').dataset.id = k.dataset.id; $('#modal').style.display = 'flex';
+});
+$('#mIn').onclick = () => { $('#modal').style.display = 'none'; handle($('#modal').dataset.id, { mode:'IN', force:true }); };
+$('#mOut').onclick = () => { $('#modal').style.display = 'none'; handle($('#modal').dataset.id, { mode:'OUT', force:true }); };
+$('#mClose').onclick = () => $('#modal').style.display = 'none';
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.style.display = 'none'; });
+
+init();
+setInterval(loadToday, 60000);
+</script>
+</body>
+</html>
