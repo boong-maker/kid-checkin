@@ -211,6 +211,9 @@ async function startScan() {
   try {
     await cam.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, async text => {
       if (state.busy || cam.getState() === H5_STATE.PAUSED) return;
+      // บัตรเดิมยังค้างหน้ากล้อง: ไม่ส่งซ้ำภายใน 60 วินาที
+      if (text === state.lastCode && Date.now() - state.lastAt < 60000) return;
+      state.lastCode = text; state.lastAt = Date.now();
       cam.pause(true); setScanBtn();
       await handle(text);
       if ($('#cont').checked) setTimeout(() => { if (cam.getState() === H5_STATE.PAUSED) cam.resume(); setScanBtn(); }, 1500);
