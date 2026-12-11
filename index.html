@@ -98,7 +98,7 @@
       <label class="small"><input type="checkbox" id="cont" checked> สแกนต่อเนื่อง</label>
       <span class="muted" style="flex:1;text-align:right">สแกนซ้ำภายใน 3 นาทีจะไม่ส่งซ้ำ</span>
     </div>
-    <button class="big" id="scanBtn">📷 สแกน QR</button>
+    <button class="big" id="scanBtn">📷 เปิดกล้องสแกน</button>
     <div id="reader"></div>
     <div class="row">
       <input type="text" id="manual" placeholder="หรือพิมพ์รหัส เช่น S001">
@@ -174,6 +174,7 @@ async function loadToday() {
     $('#today').textContent = 'วันที่ ' + d.date + ' · เด็กทั้งหมด ' + d.total + ' คน';
     $('#sA').textContent = d.absent; $('#sP').textContent = d.present; $('#sL').textContent = d.left;
     renderList();
+    if (!state.autoStarted) { state.autoStarted = true; if (!state.h5) startScan(); }
   } catch (e) {
     $('#today').textContent = 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง';
   }
@@ -191,34 +192,39 @@ function renderList() {
 }
 
 /* ---------- สแกน ---------- */
+// เปิดกล้องครั้งเดียวแล้วค้างไว้ (ขออนุญาตกล้องแค่ครั้งเดียวต่อการเปิดหน้า)
+// กดปุ่มอีกครั้ง = หยุดชั่วคราว/สแกนต่อ โดยไม่ปิดกล้อง จึงไม่ถามสิทธิ์ซ้ำ
+const H5_STATE = { PAUSED: 3 };
+function setScanBtn() {
+  const paused = state.h5 && state.h5.getState() === H5_STATE.PAUSED;
+  $('#scanBtn').textContent = !state.h5 ? '📷 เปิดกล้องสแกน' : paused ? '▶ สแกนต่อ' : '⏸ หยุดสแกนชั่วคราว';
+}
 async function startScan() {
-  if (state.busy) return;
-  if (state.canScanV2) {
-    try {
-      const r = await liff.scanCodeV2();
-      if (r && r.value) await handle(r.value);
-    } catch (e) { toast('เปิดกล้องไม่ได้: ' + (e.message || e)); }
+  if (state.h5) {
+    if (state.h5.getState() === H5_STATE.PAUSED) { if (!state.busy) state.h5.resume(); }
+    else state.h5.pause(true);
+    setScanBtn();
     return;
   }
-  // นอกแอปไลน์: ใช้กล้องผ่านเบราว์เซอร์
-  const el = $('#reader');
-  if (state.h5) { await stopH5(); return; }
-  el.style.display = 'block';
-  $('#scanBtn').textContent = '⏹ หยุดกล้อง';
-  state.h5 = new Html5Qrcode('reader');
+  $('#reader').style.display = 'block';
+  const cam = new Html5Qrcode('reader');
   try {
-    await state.h5.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, async text => {
-      if (state.busy) return;
-      state.h5.pause(true);
+    await cam.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, async text => {
+      if (state.busy || cam.getState() === H5_STATE.PAUSED) return;
+      cam.pause(true); setScanBtn();
       await handle(text);
-      if ($('#cont').checked && state.h5) setTimeout(() => state.h5 && state.h5.resume(), 1800);
-      else stopH5();
+      if ($('#cont').checked) setTimeout(() => { if (cam.getState() === H5_STATE.PAUSED) cam.resume(); setScanBtn(); }, 1500);
     });
-  } catch (e) { toast('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง'); stopH5(); }
-}
-async function stopH5() {
-  try { await state.h5.stop(); } catch (e) {}
-  state.h5 = null; $('#reader').style.display = 'none'; $('#scanBtn').textContent = '📷 สแกน QR';
+    state.h5 = cam;
+    setScanBtn();
+  } catch (e) {
+    $('#reader').style.display = 'none';
+    // กล้องในหน้าเว็บใช้ไม่ได้ ใช้ตัวสแกนของไลน์แทน (อาจถามสิทธิ์ทุกครั้ง)
+    if (state.canScanV2) {
+      try { const r = await liff.scanCodeV2(); if (r && r.value) await handle(r.value); }
+      catch (e2) { toast('เปิดกล้องไม่ได้: ' + (e2.message || e2)); }
+    } else toast('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง');
+  }
 }
 
 /* ---------- บันทึก + ส่งไลน์ ---------- */
@@ -253,7 +259,6 @@ async function handle(code, opts = {}) {
     state.lastMessage = res.message;
     await sendLine(res.message);
     loadToday();
-    if (state.canScanV2 && $('#cont').checked) setTimeout(() => { state.busy = false; startScan(); }, 1200);
   } catch (e) {
     beep(false);
     showResult(`<div class="res err"><div class="meta">❌ เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง</div></div>`);
