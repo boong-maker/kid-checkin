@@ -196,16 +196,34 @@ function renderList() {
 // กดปุ่มอีกครั้ง = หยุดชั่วคราว/สแกนต่อ โดยไม่ปิดกล้อง จึงไม่ถามสิทธิ์ซ้ำ
 const H5_STATE = { PAUSED: 3 };
 function setScanBtn() {
-  const paused = state.h5 && state.h5.getState() === H5_STATE.PAUSED;
-  $('#scanBtn').textContent = !state.h5 ? '📷 เปิดกล้องสแกน' : paused ? '▶ สแกนต่อ' : '⏸ หยุดสแกนชั่วคราว';
+  $('#scanBtn').textContent = !state.h5 ? '📷 เปิดกล้องสแกน' : state.userPaused ? '▶ สแกนต่อ' : '⏸ หยุดสแกนชั่วคราว';
 }
+// ครูกดหยุดเอง = หยุดจริง (ไม่กลับมาสแกนเองจนกว่าจะกด "สแกนต่อ")
+function pauseCam(byUser) {
+  if (byUser) state.userPaused = true;
+  if (state.h5 && state.h5.getState() !== H5_STATE.PAUSED) { try { state.h5.pause(true); } catch (e) {} }
+  clearTimeout(state.idleTimer);
+  setScanBtn();
+}
+function resumeCam() {
+  state.userPaused = false;
+  if (state.h5 && state.h5.getState() === H5_STATE.PAUSED && !state.busy) { try { state.h5.resume(); } catch (e) {} }
+  armIdle();
+  setScanBtn();
+}
+// ไม่มีการสแกนใหม่ 2 นาที = หยุดกล้องอัตโนมัติ (กันบัตรค้างหน้ากล้องตอนวางมือถือ)
+function armIdle() {
+  clearTimeout(state.idleTimer);
+  state.idleTimer = setTimeout(() => { pauseCam(true); toast('หยุดสแกนอัตโนมัติ กด "▶ สแกนต่อ" เพื่อสแกนใหม่'); }, 120000);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseCam(true); });
+
 async function startScan() {
   if (state.h5) {
-    if (state.h5.getState() === H5_STATE.PAUSED) { if (!state.busy) state.h5.resume(); }
-    else state.h5.pause(true);
-    setScanBtn();
+    if (state.userPaused) resumeCam(); else pauseCam(true);
     return;
   }
+  state.userPaused = false;
   $('#reader').style.display = 'block';
   const cam = new Html5Qrcode('reader');
   try {
@@ -216,9 +234,14 @@ async function startScan() {
       state.lastCode = text; state.lastAt = Date.now();
       cam.pause(true); setScanBtn();
       await handle(text);
-      if ($('#cont').checked) setTimeout(() => { if (cam.getState() === H5_STATE.PAUSED) cam.resume(); setScanBtn(); }, 1500);
+      armIdle();
+      if ($('#cont').checked) setTimeout(() => {
+        if (!state.userPaused && cam.getState() === H5_STATE.PAUSED) cam.resume();
+        setScanBtn();
+      }, 1500);
     });
     state.h5 = cam;
+    armIdle();
     setScanBtn();
   } catch (e) {
     $('#reader').style.display = 'none';
